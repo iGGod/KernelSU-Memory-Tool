@@ -1,0 +1,6 @@
+id=kernel_memtool
+name=KernelSU Memory Tool
+version=v1.0.0
+versionCode=100
+author=hkf
+description=Memory modification tool for Android, powered by KernelSU
