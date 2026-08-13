@@ -11,6 +11,9 @@
 #include <sys/types.h>
 #include <cstdint>
 #include <thread>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 
 struct ProcessInfo {
     int pid;
@@ -165,6 +168,67 @@ void lockThread() {
     }
 }
 
+void socketServer() {
+    int serverFd = socket(AF_INET, SOCK_STREAM, 0);
+    if (serverFd < 0) {
+        std::cout << "[ERROR] Socket create failed" << std::endl;
+        return;
+    }
+    
+    int opt = 1;
+    setsockopt(serverFd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    
+    struct sockaddr_in addr;
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(27042);
+    addr.sin_addr.s_addr = inet_addr("127.0.0.1");
+    
+    if (bind(serverFd, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+        std::cout << "[ERROR] Bind failed" << std::endl;
+        close(serverFd);
+        return;
+    }
+    
+    listen(serverFd, 5);
+    std::cout << "[INFO] Socket server listening on 127.0.0.1:27042" << std::endl;
+    std::cout.flush();
+    
+    while (true) {
+        int clientFd = accept(serverFd, nullptr, nullptr);
+        if (clientFd < 0) continue;
+        
+        char buffer[4096];
+        ssize_t n = recv(clientFd, buffer, sizeof(buffer) - 1, 0);
+        if (n > 0) {
+            buffer[n] = '\0';
+            std::string cmd(buffer);
+            
+            // 去掉换行
+            while (!cmd.empty() && (cmd.back() == '\n' || cmd.back() == '\r')) cmd.pop_back();
+            
+            // 把命令写入命令文件，复用现有逻辑
+            std::ofstream cmdFile("/data/local/tmp/memtool_cmd.txt");
+            cmdFile << cmd;
+            cmdFile.close();
+            
+            // 等待处理完成
+            usleep(500000);
+            
+            // 读取结果返回
+            std::ifstream resultFile("/data/local/tmp/memtool_result.txt");
+            std::string result;
+            std::string line;
+            while (std::getline(resultFile, line)) {
+                result += line + "\n";
+            }
+            resultFile.close();
+            
+            send(clientFd, result.c_str(), result.size(), 0);
+        }
+        close(clientFd);
+    }
+}
+
 void checkCommands() {
     std::string cmdFile = "/data/local/tmp/memtool_cmd.txt";
     std::string resultFile = "/data/local/tmp/memtool_result.txt";
@@ -177,7 +241,7 @@ void checkCommands() {
             std::getline(file, cmd);
             file.close();
             
-            if (!cmd.  empty()) {
+            if (!cmd.empty()) {
                 std::cout << "[INFO] Command: " << cmd << std::endl;
                 std::cout.flush();
                 
@@ -187,20 +251,20 @@ void checkCommands() {
                     auto processes = getProcessList();
                     saveProcessList(processes);
                     result << "OK " << processes.size() << " user apps listed" << std::endl;
-                    
+                    for (const auto& p : processes) {
+                        result << p.pid << " " << p.name << std::endl;
+                    }
                 } else if (cmd.find("target ") == 0) {
                     int pid = std::stoi(cmd.substr(7));
                     std::ofstream pidF(pidFile);
                     pidF << pid;
                     pidF.close();
                     result << "OK Target PID: " << pid << std::endl;
-                    
                 } else if (cmd == "status") {
                     std::ifstream pidF(pidFile);
                     int pid = -1;
                     if (pidF.is_open()) { pidF >> pid; pidF.close(); }
                     result << (pid > 0 ? "OK Target: " + std::to_string(pid) : "OK No target") << std::endl;
-                    
                 } else if (cmd.find("search ") == 0) {
                     std::string params = cmd.substr(7);
                     std::istringstream iss(params);
@@ -271,8 +335,18 @@ void checkCommands() {
                         resultFile.close();
                         maps.close();
                         result << "OK " << totalFound << " results (scanned " << regionsScanned << " regions)" << std::endl;
+                        // 读取结果文件并返回前20个地址
+                        std::ifstream showFile(resultPath);
+                        std::string addrLine;
+                        int shown = 0;
+                        while (std::getline(showFile, addrLine) && shown < 20) {
+                            if (!addrLine.empty()) {
+                                result << addrLine << std::endl;
+                                shown++;
+                            }
+                        }
+                        showFile.close();
                     }
-                    
                 } else if (cmd.find("modify ") == 0) {
                     std::string params = cmd.substr(7);
                     std::istringstream iss(params);
@@ -314,7 +388,6 @@ void checkCommands() {
                             result << (written == (ssize_t)data.size() ? "OK Modified" : "ERROR Write failed") << std::endl;
                         }
                     }
-                    
                 } else if (cmd.find("refine ") == 0) {
                     std::string params = cmd.substr(7);
                     std::istringstream iss(params);
@@ -378,10 +451,7 @@ void checkCommands() {
                             result << "OK " << matchCount << " results remaining" << std::endl;
                         }
                     }
-                
                 } else if (cmd.find("nearby ") == 0) {
-                    // 格式: nearby 值 类型 范围
-                    // 例如: nearby 100 int 4096
                     std::string params = cmd.substr(7);
                     std::istringstream iss(params);
                     std::string valueStr, typeStr;
@@ -412,7 +482,6 @@ void checkCommands() {
                             pattern.resize(8); memcpy(pattern.data(), &val, 8); valueSize = 8;
                         }
                         
-                        // 读旧结果
                         std::string oldPath = "/data/local/tmp/memtool_search_results.txt";
                         std::ifstream oldFile(oldPath);
                         std::vector<uint64_t> oldAddrs;
@@ -422,7 +491,6 @@ void checkCommands() {
                         }
                         oldFile.close();
                         
-                        // 在旧地址±range范围内搜索
                         std::string memPath = "/proc/" + std::to_string(targetPid) + "/mem";
                         int fd = open(memPath.c_str(), O_RDONLY);
                         if (fd < 0) {
@@ -442,7 +510,6 @@ void checkCommands() {
                                 for (size_t i = 0; i <= bytesRead - valueSize; i += valueSize) {
                                     if (memcmp(buffer.data() + i, pattern.data(), valueSize) == 0) {
                                         uint64_t addr = start + i;
-                                        // 去重
                                         bool dup = false;
                                         for (uint64_t old : oldAddrs) {
                                             if (old == addr) { dup = true; break; }
@@ -460,8 +527,6 @@ void checkCommands() {
                             result << "OK " << totalFound << " nearby results found (range " << range << ")" << std::endl;
                         }
                     }
-                
-
                 } else if (cmd.find("lock ") == 0) {
                     std::string params = cmd.substr(5);
                     std::istringstream iss(params);
@@ -474,7 +539,6 @@ void checkCommands() {
                     lockFile << addrStr << " " << valStr << " " << typeStr << std::endl;
                     lockFile.close();
                     result << "OK Locked " << addrStr << " -> " << valStr << std::endl;
-                    
                 } else if (cmd.find("unlock ") == 0) {
                     std::string addrStr = cmd.substr(7);
                     std::string lockPath = "/data/local/tmp/memtool_locked_addrs.txt";
@@ -489,7 +553,6 @@ void checkCommands() {
                     for (const auto& l : lines) lockOut << l << std::endl;
                     lockOut.close();
                     result << "OK Unlocked " << addrStr << std::endl;
-                    
                 } else if (cmd == "locklist") {
                     std::ifstream lockFile("/data/local/tmp/memtool_locked_addrs.txt");
                     std::string line;
@@ -502,17 +565,15 @@ void checkCommands() {
                     }
                     lockFile.close();
                     if (count == 0) result << "No locked addresses" << std::endl;
-                
-                 } else if (cmd == "clearlock") {
+                } else if (cmd == "clearlock") {
                     std::ofstream lockFile("/data/local/tmp/memtool_locked_addrs.txt", std::ios::trunc);
                     lockFile.close();
                     result << "OK All locks cleared" << std::endl;
-                 }
+                }
                 
                 result.close();
                 std::ofstream clearCmd(cmdFile, std::ios::trunc);
                 clearCmd.close();
-
             }
         }
         sleep(1);
@@ -532,6 +593,9 @@ int main() {
     // 启动锁定线程
     std::thread lock(lockThread);
     lock.detach();
+
+    std::thread socket(socketServer);
+    socket.detach();
     
     checkCommands();
     return 0;

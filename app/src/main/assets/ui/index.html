@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MemTool</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="header">
+        <h1>MemTool</h1>
+        <div id="target-info">未选择目标</div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab active" onclick="showTab('process', this)">进程</button>
+        <button class="tab" onclick="showTab('search', this)">搜索</button>
+        <button class="tab" onclick="showTab('locks', this)">锁定</button>
+    </div>
+
+    <div id="tab-process" class="tab-content active">
+        <button class="btn" onclick="refreshProcesses()">🔄 刷新进程列表</button>
+        <div id="process-list"></div>
+    </div>
+
+    <div id="tab-search" class="tab-content">
+        <select id="search-type">
+            <option value="int">整数 (int)</option>
+            <option value="float">浮点数 (float)</option>
+            <option value="int64">长整数 (int64)</option>
+            <option value="double">双精度 (double)</option>
+        </select>
+        <input type="text" id="search-value" placeholder="输入搜索值" inputmode="numeric">
+        <button class="btn" onclick="doSearch()">🔍 搜索</button>
+        <div id="search-info"></div>
+        <div id="search-results"></div>
+    </div>
+
+    <div id="tab-locks" class="tab-content">
+        <button class="btn" onclick="loadLocks()">🔄 刷新锁定列表</button>
+        <div id="lock-list"></div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

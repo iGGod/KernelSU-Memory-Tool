@@ -1,8 +1,21 @@
 #!/usr/bin/env python3
 import subprocess
 import time
+import socket
 
 ADB = '/mnt/c/platform-tools/adb.exe'
+
+def socket_cmd(cmd):
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.settimeout(5)
+        s.connect(('127.0.0.1', 27042))
+        s.send(cmd.encode())
+        result = s.recv(4096).decode()
+        s.close()
+        return result.strip()
+    except Exception as e:
+        return f"ERROR: {e}"
 
 def adb_shell(cmd):
     result = subprocess.run(
@@ -110,8 +123,8 @@ def main():
                 continue
             
             check = adb_shell(f'test -d /proc/{target_pid} && echo OK || echo GONE')
-            if 'GONE' in check:
-                print(f"进程 {target_pid} 已退出")
+            if check.strip() != 'OK':
+                print(f"进程 {target_pid} 已退出 (检查结果: {check!r})")
                 target_pid = None
                 continue
             
