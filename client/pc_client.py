@@ -139,11 +139,20 @@ def main():
                 if len(search_results) > 20:
                     print(f"... 还有 {len(search_results)-20} 条")
                 
-                print(f"\n操作: 序号=修改 | s序号=保存 | all=全部修改 | f=再次筛选 | 0=返回")
+                print(f"\n操作: 序号=修改 | s序号=保存并锁定 | all=全部修改 | f=筛选 | n=临近搜索 | 0=返回")
                 act = input("> ").strip()
                 
                 if act == '0' or act == '':
                     break
+                elif act == 'n':
+                    val = input("临近搜索值: ").strip()
+                    rng = input("范围(默认4096): ").strip()
+                    if not rng:
+                        rng = "4096"
+                    send_cmd(f'nearby {val} {search_type} {rng}')
+                    time.sleep(2)
+                    print(get_result())
+                    search_results = get_search_results()
                 elif act == 'f':
                     t = input("类型(默认1): ").strip()
                     refine_type = type_map.get(t, 'int')

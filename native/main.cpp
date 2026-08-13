@@ -378,7 +378,90 @@ void checkCommands() {
                             result << "OK " << matchCount << " results remaining" << std::endl;
                         }
                     }
+                
+                } else if (cmd.find("nearby ") == 0) {
+                    // 格式: nearby 值 类型 范围
+                    // 例如: nearby 100 int 4096
+                    std::string params = cmd.substr(7);
+                    std::istringstream iss(params);
+                    std::string valueStr, typeStr;
+                    uint64_t range = 4096;
+                    iss >> valueStr >> typeStr >> range;
+                    if (typeStr.empty()) typeStr = "int";
                     
+                    std::ifstream pidF(pidFile);
+                    int targetPid = -1;
+                    if (pidF.is_open()) { pidF >> targetPid; pidF.close(); }
+                    
+                    if (targetPid <= 0) {
+                        result << "ERROR No target" << std::endl;
+                    } else {
+                        std::vector<uint8_t> pattern;
+                        size_t valueSize = 4;
+                        if (typeStr == "int") {
+                            int32_t val = std::stoi(valueStr);
+                            pattern.resize(4); memcpy(pattern.data(), &val, 4); valueSize = 4;
+                        } else if (typeStr == "float") {
+                            float val = std::stof(valueStr);
+                            pattern.resize(4); memcpy(pattern.data(), &val, 4); valueSize = 4;
+                        } else if (typeStr == "int64") {
+                            int64_t val = std::stoll(valueStr);
+                            pattern.resize(8); memcpy(pattern.data(), &val, 8); valueSize = 8;
+                        } else if (typeStr == "double") {
+                            double val = std::stod(valueStr);
+                            pattern.resize(8); memcpy(pattern.data(), &val, 8); valueSize = 8;
+                        }
+                        
+                        // 读旧结果
+                        std::string oldPath = "/data/local/tmp/memtool_search_results.txt";
+                        std::ifstream oldFile(oldPath);
+                        std::vector<uint64_t> oldAddrs;
+                        std::string line;
+                        while (std::getline(oldFile, line)) {
+                            if (!line.empty()) oldAddrs.push_back(std::stoull(line, nullptr, 16));
+                        }
+                        oldFile.close();
+                        
+                        // 在旧地址±range范围内搜索
+                        std::string memPath = "/proc/" + std::to_string(targetPid) + "/mem";
+                        int fd = open(memPath.c_str(), O_RDONLY);
+                        if (fd < 0) {
+                            result << "ERROR Cannot open memory" << std::endl;
+                        } else {
+                            std::string newPath = oldPath + ".new";
+                            std::ofstream newFile(newPath);
+                            int totalFound = 0;
+                            
+                            std::vector<uint8_t> buffer(range * 2);
+                            for (uint64_t base : oldAddrs) {
+                                uint64_t start = (base > range) ? (base - range) : 0;
+                                lseek64(fd, start, SEEK_SET);
+                                ssize_t bytesRead = read(fd, buffer.data(), range * 2);
+                                if (bytesRead <= 0) continue;
+                                
+                                for (size_t i = 0; i <= bytesRead - valueSize; i += valueSize) {
+                                    if (memcmp(buffer.data() + i, pattern.data(), valueSize) == 0) {
+                                        uint64_t addr = start + i;
+                                        // 去重
+                                        bool dup = false;
+                                        for (uint64_t old : oldAddrs) {
+                                            if (old == addr) { dup = true; break; }
+                                        }
+                                        if (!dup) {
+                                            newFile << std::hex << addr << std::dec << std::endl;
+                                            totalFound++;
+                                        }
+                                    }
+                                }
+                            }
+                            newFile.close();
+                            close(fd);
+                            rename(newPath.c_str(), oldPath.c_str());
+                            result << "OK " << totalFound << " nearby results found (range " << range << ")" << std::endl;
+                        }
+                    }
+                
+
                 } else if (cmd.find("lock ") == 0) {
                     std::string params = cmd.substr(5);
                     std::istringstream iss(params);
