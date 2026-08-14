@@ -449,6 +449,16 @@ void checkCommands() {
                             close(fd);
                             rename(newPath.c_str(), oldPath.c_str());
                             result << "OK " << matchCount << " results remaining" << std::endl;
+                            std::ifstream showFile(oldPath);
+                            std::string addrLine;
+                            int shown = 0;
+                            while (std::getline(showFile, addrLine) && shown < 100) {
+                                if (!addrLine.empty()) {
+                                    result << addrLine << std::endl;
+                                    shown++;
+                                }
+                            }
+                            showFile.close();
                         }
                     }
                 } else if (cmd.find("nearby ") == 0) {

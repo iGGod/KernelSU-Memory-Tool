@@ -101,6 +101,8 @@ async function doSearch() {
     if (found === 0 && lines.length > 0) {
         div.innerHTML = '<div class="item"><span class="name">请用筛选缩小范围</span></div>';
     }
+    
+    document.getElementById('refine-btn').style.display = 'block';
 }
 
 async function modifyAddr(addr) {
@@ -191,4 +193,95 @@ function inputOk() {
     const val = document.getElementById('input-value').value;
     closeInput();
     if (inputCallback) inputCallback(val);
+}
+
+
+async function doRefine() {
+    const refineValue = document.getElementById('search-value').value;
+    if (!refineValue) {
+        showModal('提示', '请输入新值到搜索框');
+        return;
+    }
+    
+    searchValue = refineValue;
+    
+    const result = await exec(`refine ${refineValue} ${searchType}`);
+    const lines = result.split(/\n|\\n/).filter(l => l.trim());
+    
+    let infoText = '筛选完成';
+    for (const line of lines) {
+        if (line.startsWith('OK') || line.startsWith('ERROR')) {
+            infoText = line;
+            break;
+        }
+    }
+    document.getElementById('search-info').textContent = infoText;
+    
+    // 直接用 result 渲染地址
+    const addresses = lines.filter(l => /^[0-9a-f]+$/.test(l.trim())).map(l => l.trim());
+    renderAddresses(addresses);
+}
+
+function renderSearchResults(resultText) {
+    const div = document.getElementById('search-results');
+    div.innerHTML = '';
+    console.log('renderSearchResults 收到的内容:', JSON.stringify(resultText));
+    
+    const results = resultText.split(/\n|\\n/).filter(l => l.trim());
+    const showCount = Math.min(results.length, 100);
+    
+    for (let i = 0; i < showCount; i++) {
+        const addr = results[i].trim();
+        if (!addr || !/^[0-9a-f]+$/.test(addr)) continue;
+        const item = document.createElement('div');
+        item.className = 'item';
+        item.innerHTML = `
+            <span class="name">0x${addr}</span>
+            <button onclick="modifyAddr('${addr}')">修改</button>
+            <button class="warn" onclick="lockAddr('${addr}')">锁定</button>
+        `;
+        div.appendChild(item);
+    }
+    
+    if (results.length > 100) {
+        const more = document.createElement('div');
+        more.className = 'item';
+        more.innerHTML = `<span class="name">还有 ${results.length - 100} 条，继续筛选</span>`;
+        div.appendChild(more);
+    }
+    
+    if (results.length === 0) {
+        div.innerHTML = '<div class="item"><span class="name">无结果</span></div>';
+    }
+}
+
+
+function renderAddresses(addresses) {
+    const div = document.getElementById('search-results');
+    div.innerHTML = '';
+    
+    const showCount = Math.min(addresses.length, 100);
+    
+    for (let i = 0; i < showCount; i++) {
+        const addr = addresses[i];
+        const item = document.createElement('div');
+        item.className = 'item';
+        item.innerHTML = `
+            <span class="name">0x${addr}</span>
+            <button onclick="modifyAddr('${addr}')">修改</button>
+            <button class="warn" onclick="lockAddr('${addr}')">锁定</button>
+        `;
+        div.appendChild(item);
+    }
+    
+    if (addresses.length > 100) {
+        const more = document.createElement('div');
+        more.className = 'item';
+        more.innerHTML = `<span class="name">还有 ${addresses.length - 100} 条，继续筛选</span>`;
+        div.appendChild(more);
+    }
+    
+    if (addresses.length === 0) {
+        div.innerHTML = '<div class="item"><span class="name">无结果</span></div>';
+    }
 }
