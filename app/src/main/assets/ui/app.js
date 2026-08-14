@@ -104,23 +104,24 @@ async function doSearch() {
 }
 
 async function modifyAddr(addr) {
-    const newVal = document.getElementById('search-value').value;
-    if (!newVal) {
-        alert('请先输入新值到搜索框');
-        return;
-    }
-    const result = await exec(`modify ${addr} ${newVal} ${searchType}`);
-    alert(result);
+    const currentVal = document.getElementById('search-value').value || searchValue;
+    showInput(`修改 0x${addr}`, currentVal);
+    inputCallback = async (newVal) => {
+        if (newVal) {
+            const result = await exec(`modify ${addr} ${newVal} ${searchType}`);
+            showModal('修改结果', result);
+        }
+    };
 }
 
 async function lockAddr(addr) {
     const lockVal = document.getElementById('search-value').value;
     if (!lockVal) {
-        alert('请先输入锁定值到搜索框');
+        showModal('提示', '请先输入锁定值到搜索框');
         return;
     }
     const result = await exec(`lock ${addr} ${lockVal} ${searchType}`);
-    alert(result);
+    showModal('结果', result);
 }
 
 async function loadLocks() {
@@ -153,6 +154,41 @@ async function loadLocks() {
 
 async function unlockAddr(addr) {
     const result = await exec(`unlock ${addr}`);
-    alert(result);
+    showModal('结果', result);
     loadLocks();
+}
+
+// ===== 自定义弹窗 =====
+let modalCallback = null;
+let inputCallback = null;
+
+function showModal(title, body) {
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-body').textContent = body;
+    document.getElementById('modal-overlay').classList.add('show');
+}
+
+function closeModal() {
+    document.getElementById('modal-overlay').classList.remove('show');
+}
+
+function modalOk() {
+    closeModal();
+    if (modalCallback) modalCallback();
+}
+
+function showInput(title, defaultValue) {
+    document.getElementById('input-title').textContent = title;
+    document.getElementById('input-value').value = defaultValue || '';
+    document.getElementById('input-overlay').classList.add('show');
+}
+
+function closeInput() {
+    document.getElementById('input-overlay').classList.remove('show');
+}
+
+function inputOk() {
+    const val = document.getElementById('input-value').value;
+    closeInput();
+    if (inputCallback) inputCallback(val);
 }

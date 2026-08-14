@@ -42,5 +42,29 @@
     </div>
 
     <script src="app.js"></script>
+    
+    <!-- 自定义弹窗 -->
+    <div id="modal-overlay" onclick="closeModal()">
+        <div class="modal" onclick="event.stopPropagation()">
+            <div class="modal-title" id="modal-title">提示</div>
+            <div class="modal-body" id="modal-body"></div>
+            <div class="modal-actions">
+                <button class="modal-btn" onclick="closeModal()">取消</button>
+                <button class="modal-btn primary" onclick="modalOk()">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自定义输入弹窗 -->
+    <div id="input-overlay" onclick="closeInput()">
+        <div class="modal" onclick="event.stopPropagation()">
+            <div class="modal-title" id="input-title">输入</div>
+            <input type="text" id="input-value" class="modal-input">
+            <div class="modal-actions">
+                <button class="modal-btn" onclick="closeInput()">取消</button>
+                <button class="modal-btn primary" onclick="inputOk()">确定</button>
+            </div>
+        </div>
+    </div>
 </body>
 </html>
