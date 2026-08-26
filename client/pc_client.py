@@ -152,11 +152,24 @@ def main():
                 if len(search_results) > 20:
                     print(f"... 还有 {len(search_results)-20} 条")
                 
-                print(f"\n操作: 序号=修改 | s序号=保存并锁定 | all=全部修改 | f=筛选 | n=临近搜索 | 0=返回")
+                print(f"\n操作: 序号=修改 | s序号=保存并锁定 | all=全部修改 | f=筛选 | n=临近搜索 | z=模糊 | 0=返回")
                 act = input("> ").strip()
                 
                 if act == '0' or act == '':
                     break
+                elif act == 'z':
+                    print("\n模糊搜索类型:")
+                    print("1. 改变 (changed)")
+                    print("2. 未变 (unchanged)")
+                    print("3. 变大 (increased)")
+                    print("4. 变小 (decreased)")
+                    ztype = input("选择: ").strip()
+                    zmap = {'1':'changed','2':'unchanged','3':'increased','4':'decreased'}
+                    fuzzy_type = zmap.get(ztype, 'changed')
+                    send_cmd(f'fuzzy {fuzzy_type}')
+                    time.sleep(2)
+                    print(get_result())
+                    search_results = get_search_results()
                 elif act == 'n':
                     val = input("临近搜索值: ").strip()
                     rng = input("范围(默认4096): ").strip()

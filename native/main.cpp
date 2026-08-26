@@ -298,6 +298,7 @@ void checkCommands() {
                         
                         std::string resultPath = "/data/local/tmp/memtool_search_results.txt";
                         std::ofstream resultFile(resultPath);
+                        std::ofstream snapshotFile("/data/local/tmp/memtool_snapshot.txt");
                         
                         std::string mapsPath = "/proc/" + std::to_string(targetPid) + "/maps";
                         std::ifstream maps(mapsPath);
@@ -327,25 +328,19 @@ void checkCommands() {
                             
                             for (size_t i = 0; i <= bytesRead - valueSize; i += valueSize) {
                                 if (memcmp(buffer.data() + i, pattern.data(), valueSize) == 0) {
-                                    resultFile << std::hex << (startAddr + i) << std::dec << std::endl;
+                                    uint64_t foundAddr = startAddr + i;
+                                    resultFile << std::hex << foundAddr << std::dec << std::endl;
+                                    int32_t snapVal;
+                                    memcpy(&snapVal, buffer.data() + i, 4);
+                                    snapshotFile << std::hex << foundAddr << std::dec << " " << snapVal << std::endl;
                                     totalFound++;
                                 }
                             }
                         }
                         resultFile.close();
+                        snapshotFile.close();
                         maps.close();
                         result << "OK " << totalFound << " results (scanned " << regionsScanned << " regions)" << std::endl;
-                        // 读取结果文件并返回前20个地址
-                        std::ifstream showFile(resultPath);
-                        std::string addrLine;
-                        int shown = 0;
-                        while (std::getline(showFile, addrLine) && shown < 20) {
-                            if (!addrLine.empty()) {
-                                result << addrLine << std::endl;
-                                shown++;
-                            }
-                        }
-                        showFile.close();
                     }
                 } else if (cmd.find("modify ") == 0) {
                     std::string params = cmd.substr(7);
@@ -385,7 +380,7 @@ void checkCommands() {
                             lseek64(fd, addr, SEEK_SET);
                             ssize_t written = write(fd, data.data(), data.size());
                             close(fd);
-                            result << (written == (ssize_t)data.size() ? "OK Modified" : "ERROR Write failed") << std::endl;
+                            result << (written == (ssize_t)data.size() ? "success" : "ERROR Write failed") << std::endl;
                         }
                     }
                 } else if (cmd.find("refine ") == 0) {
@@ -448,7 +443,7 @@ void checkCommands() {
                             newFile.close();
                             close(fd);
                             rename(newPath.c_str(), oldPath.c_str());
-                            result << "OK " << matchCount << " results remaining" << std::endl;
+                            
                             std::ifstream showFile(oldPath);
                             std::string addrLine;
                             int shown = 0;
@@ -459,6 +454,63 @@ void checkCommands() {
                                 }
                             }
                             showFile.close();
+                            
+                            result << "OK " << matchCount << " results remaining" << std::endl;
+                        }
+                    }
+                } else if (cmd.find("fuzzy ") == 0) {
+                    std::string fuzzyType = cmd.substr(6);
+                    
+                    std::ifstream pidF(pidFile);
+                    int targetPid = -1;
+                    if (pidF.is_open()) { pidF >> targetPid; pidF.close(); }
+                    
+                    if (targetPid <= 0) {
+                        result << "ERROR No target" << std::endl;
+                    } else {
+                        std::string snapshotPath = "/data/local/tmp/memtool_snapshot.txt";
+                        std::ifstream snap(snapshotPath);
+                        if (!snap.is_open()) {
+                            result << "ERROR No snapshot, do a search first" << std::endl;
+                        } else {
+                            std::string memPath = "/proc/" + std::to_string(targetPid) + "/mem";
+                            int fd = open(memPath.c_str(), O_RDONLY);
+                            if (fd < 0) {
+                                result << "ERROR Cannot open memory" << std::endl;
+                            } else {
+                                std::string outPath = "/data/local/tmp/memtool_search_results.txt";
+                                std::ofstream out(outPath);
+                                int matchCount = 0;
+                                
+                                std::string line;
+                                while (std::getline(snap, line)) {
+                                    if (line.empty()) continue;
+                                    std::istringstream iss(line);
+                                    std::string addrStr;
+                                    int64_t oldVal;
+                                    iss >> addrStr >> oldVal;
+                                    
+                                    uint64_t addr = std::stoull(addrStr, nullptr, 16);
+                                    int32_t curVal;
+                                    lseek64(fd, addr, SEEK_SET);
+                                    if (read(fd, &curVal, 4) == 4) {
+                                        bool matched = false;
+                                        if (fuzzyType == "changed") matched = (curVal != oldVal);
+                                        else if (fuzzyType == "unchanged") matched = (curVal == oldVal);
+                                        else if (fuzzyType == "increased") matched = (curVal > oldVal);
+                                        else if (fuzzyType == "decreased") matched = (curVal < oldVal);
+                                        
+                                        if (matched) {
+                                            out << std::hex << addr << std::dec << std::endl;
+                                            matchCount++;
+                                        }
+                                    }
+                                }
+                                out.close();
+                                close(fd);
+                                snap.close();
+                                result << "OK " << matchCount << " fuzzy results (" << fuzzyType << ")" << std::endl;
+                            }
                         }
                     }
                 } else if (cmd.find("nearby ") == 0) {
